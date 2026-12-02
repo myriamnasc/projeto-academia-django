@@ -1,3 +1,28 @@
 from django.db import models
 
-# Create your models here.
+
+class Aluno(models.Model):
+    class Plano(models.TextChoices):
+        MENSAL = "mensal", "Mensal"
+        TRIMESTRAL = "trimestral", "Trimestral"
+        ANUAL = "anual", "Anual"
+
+    nome = models.CharField("nome", max_length=100)
+    cpf = models.CharField("CPF", max_length=11, unique=True)
+    data_nascimento = models.DateField("data de nascimento")
+    plano = models.CharField(
+        "plano",
+        max_length=10,
+        choices=Plano.choices,
+        default=Plano.MENSAL,
+    )
+    ativo = models.BooleanField("ativo", default=True)
+    data_matricula = models.DateTimeField("data da matrícula", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "aluno"
+        verbose_name_plural = "alunos"
+        ordering = ["nome"]
+
+    def __str__(self):
+        return f"{self.nome} ({self.get_plano_display()})"
