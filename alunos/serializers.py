@@ -6,6 +6,13 @@ from rest_framework import serializers
 from .models import Aluno
 
 FORMATO_CPF = re.compile(r"\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}")
+IDADE_MINIMA = 14
+
+
+def calcular_idade(nascimento, hoje):
+    """Idade em anos completos na data 'hoje'."""
+    fez_aniversario = (hoje.month, hoje.day) >= (nascimento.month, nascimento.day)
+    return hoje.year - nascimento.year - (0 if fez_aniversario else 1)
 
 
 def cpf_valido(cpf: str) -> bool:
@@ -73,9 +80,10 @@ class AlunoSerializer(serializers.ModelSerializer):
                 }
             },
             "valor_mensalidade": {
+                # Opcional: pode ser omitido ou enviado como null; se informado, é validado.
+                "required": False,
+                "allow_null": True,
                 "error_messages": {
-                    "required": "O valor da mensalidade é obrigatório.",
-                    "null": "O valor da mensalidade é obrigatório.",
                     "invalid": "Informe um número válido para o valor da mensalidade.",
                     "max_digits": "O valor da mensalidade deve ter no máximo 8 dígitos.",
                     "max_decimal_places": "O valor da mensalidade deve ter no máximo 2 casas decimais.",
@@ -108,6 +116,8 @@ class AlunoSerializer(serializers.ModelSerializer):
         return cpf
 
     def validate_valor_mensalidade(self, value):
+        if value is None:
+            return value
         if value <= 0:
             raise serializers.ValidationError(
                 "O valor da mensalidade deve ser maior que zero."
@@ -115,6 +125,11 @@ class AlunoSerializer(serializers.ModelSerializer):
         return value
 
     def validate_data_nascimento(self, value):
-        if value > timezone.localdate():
+        hoje = timezone.localdate()
+        if value > hoje:
             raise serializers.ValidationError("A data de nascimento não pode estar no futuro.")
+        if calcular_idade(value, hoje) < IDADE_MINIMA:
+            raise serializers.ValidationError(
+                f"O aluno deve ter pelo menos {IDADE_MINIMA} anos."
+            )
         return value

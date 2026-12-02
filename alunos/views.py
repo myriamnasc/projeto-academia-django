@@ -79,18 +79,27 @@ class AlunoViewSet(viewsets.ModelViewSet):
 
         return queryset
 
-    @action(detail=True, methods=["post"])
-    def desativar(self, request, pk=None):
-        """Regra de negócio: não é possível desativar um aluno já inativo."""
+    def _inativar(self, mensagem_conflito):
+        """Define ativo=False; retorna 409 se o aluno já estiver inativo."""
         aluno = self.get_object()
         if not aluno.ativo:
-            return Response(
-                {"detail": "Este aluno já está inativo e não pode ser desativado novamente."},
-                status=status.HTTP_409_CONFLICT,
-            )
+            return Response({"detail": mensagem_conflito}, status=status.HTTP_409_CONFLICT)
         aluno.ativo = False
         aluno.save(update_fields=["ativo"])
         return Response(self.get_serializer(aluno).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["post"])
+    def cancelar_matricula(self, request, pk=None):
+        """Ação obrigatória do Grupo 04: POST /api/alunos/{id}/cancelar_matricula/.
+
+        Cancela a matrícula (ativo=False). Se o aluno já estiver inativo, retorna 409.
+        """
+        return self._inativar("A matrícula deste aluno já está cancelada (aluno inativo).")
+
+    @action(detail=True, methods=["post"])
+    def desativar(self, request, pk=None):
+        """Mantida por compatibilidade: mesma regra de cancelar_matricula."""
+        return self._inativar("Este aluno já está inativo e não pode ser desativado novamente.")
 
     @action(detail=True, methods=["post"])
     def ativar(self, request, pk=None):

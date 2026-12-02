@@ -16,8 +16,9 @@ class Aluno(models.Model):
         choices=Plano.choices,
         default=Plano.MENSAL,
     )
+    # Opcional: não faz parte dos campos exigidos no enunciado do Grupo 04.
     valor_mensalidade = models.DecimalField(
-        "valor da mensalidade", max_digits=8, decimal_places=2
+        "valor da mensalidade", max_digits=8, decimal_places=2, null=True, blank=True
     )
     ativo = models.BooleanField("ativo", default=True)
     data_matricula = models.DateTimeField("data da matrícula", auto_now_add=True)

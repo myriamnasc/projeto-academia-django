@@ -1,13 +1,15 @@
 {
   "info": {
     "name": "API Academia - Alunos (Grupo 04)",
-    "description": "Sistema de Gerenciamento de Academia - API REST (Grupo 04).\n\nRode o servidor (python manage.py runserver) e execute a coleção inteira, na ordem (Run collection).\n\nSegurança dos dados: o primeiro POST cria um aluno fictício com um CPF válido gerado aleatoriamente e salva o id em aluno_id. Todas as alterações e a exclusão final usam somente esse id. Se o cadastro falhar, aluno_id vira 'nao-criado' e nenhuma requisição altera ou exclui registros existentes.",
+    "description": "Sistema de Gerenciamento de Academia - API REST (Grupo 04).\n\nRode o servidor (python manage.py runserver) e execute a coleção inteira, na ordem (Run collection).\n\nSegurança dos dados: o primeiro POST cria um aluno fictício com um CPF válido gerado aleatoriamente e salva o id em aluno_id. O segundo POST cadastra outro aluno fictício apenas com os campos do enunciado (sem valor_mensalidade) e salva o id em aluno_minimo_id. Todas as alterações e as exclusões finais usam somente esses ids. Se o cadastro falhar, aluno_id vira 'nao-criado' e nenhuma requisição altera ou exclui registros existentes.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "base_url", "value": "http://127.0.0.1:8000" },
     { "key": "aluno_id", "value": "nao-criado" },
-    { "key": "cpf_teste", "value": "" }
+    { "key": "cpf_teste", "value": "" },
+    { "key": "aluno_minimo_id", "value": "nao-criado" },
+    { "key": "cpf_minimo", "value": "" }
   ],
   "item": [
     {
@@ -69,6 +71,63 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"Aluno Teste Postman\",\n  \"cpf\": \"{{cpf_teste}}\",\n  \"data_nascimento\": \"2000-03-15\",\n  \"plano\": \"trimestral\",\n  \"valor_mensalidade\": \"105.50\"\n}"
+            },
+            "url": "{{base_url}}/api/alunos/"
+          }
+        },
+        {
+          "name": "POST - Cadastro só com os campos do enunciado, sem mensalidade (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function gerarCpf() {",
+                  "  let d;",
+                  "  do {",
+                  "    d = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                  "  } while (d.every(x => x === d[0]));",
+                  "  for (const t of [10, 11]) {",
+                  "    let soma = 0;",
+                  "    for (let i = 0; i < t - 1; i++) soma += d[i] * (t - i);",
+                  "    let dv = (soma * 10) % 11;",
+                  "    if (dv === 10) dv = 0;",
+                  "    d.push(dv);",
+                  "  }",
+                  "  return d.join('');",
+                  "}",
+                  "let cpf;",
+                  "do { cpf = gerarCpf(); } while (cpf === pm.collectionVariables.get('cpf_teste'));",
+                  "pm.collectionVariables.set('cpf_minimo', cpf);",
+                  "pm.collectionVariables.set('aluno_minimo_id', 'nao-criado');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const aluno = pm.response.json();",
+                  "  pm.collectionVariables.set('aluno_minimo_id', aluno.id);",
+                  "  pm.test('valor_mensalidade é null e data_matricula foi preenchida', () => {",
+                  "    pm.expect(aluno.valor_mensalidade).to.eql(null);",
+                  "    pm.expect(aluno.data_matricula).to.be.a('string');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Aluno Minimo Postman\",\n  \"cpf\": \"{{cpf_minimo}}\",\n  \"data_nascimento\": \"2005-07-20\",\n  \"plano\": \"mensal\",\n  \"ativo\": true\n}"
             },
             "url": "{{base_url}}/api/alunos/"
           }
@@ -222,8 +281,11 @@
           "name": "GET - Ordenação ?ordering=-valor_mensalidade (200)",
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
             "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
-            "pm.test('Mensalidades em ordem decrescente', () => {",
-            "  const v = pm.response.json().results.map(a => parseFloat(a.valor_mensalidade));",
+            "pm.test('Mensalidades informadas em ordem decrescente', () => {",
+            "  // valor_mensalidade é opcional: alunos sem mensalidade (null) não entram na comparação.",
+            "  const v = pm.response.json().results",
+            "    .filter(a => a.valor_mensalidade !== null)",
+            "    .map(a => parseFloat(a.valor_mensalidade));",
             "  for (let i = 1; i < v.length; i++) pm.expect(v[i - 1]).to.be.at.least(v[i]);",
             "});"
           ] } }],
@@ -285,6 +347,22 @@
             "pm.test('Mensagem clara', () => pm.expect(pm.response.json().detail).to.eql('Este aluno já está ativo.'));"
           ] } }],
           "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/ativar/" }
+        },
+        {
+          "name": "POST - Cancelar matrícula (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Matrícula cancelada: ativo=false', () => pm.expect(pm.response.json().ativo).to.eql(false));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/cancelar_matricula/" }
+        },
+        {
+          "name": "POST - Cancelar matrícula de aluno inativo (409)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+            "pm.test('Mensagem clara', () => pm.expect(pm.response.json().detail).to.eql('A matrícula deste aluno já está cancelada (aluno inativo).'));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/cancelar_matricula/" }
         }
       ]
     },
@@ -306,6 +384,19 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"nome\": \"Teste\",\n  \"cpf\": \"12345678900\",\n  \"data_nascimento\": \"2099-01-01\",\n  \"valor_mensalidade\": \"0\"\n}" },
+            "url": "{{base_url}}/api/alunos/"
+          }
+        },
+        {
+          "name": "POST - Aluno com menos de 14 anos (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+            "pm.test('Mensagem de idade mínima', () => pm.expect(pm.response.json().data_nascimento[0]).to.eql('O aluno deve ter pelo menos 14 anos.'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nome\": \"Aluno Muito Jovem\",\n  \"cpf\": \"12345678900\",\n  \"data_nascimento\": \"2020-01-01\",\n  \"valor_mensalidade\": \"100.00\"\n}" },
             "url": "{{base_url}}/api/alunos/"
           }
         },
@@ -369,6 +460,14 @@
             "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
           ] } }],
           "request": { "method": "DELETE", "url": "{{base_url}}/api/alunos/{{aluno_id}}/" }
+        },
+        {
+          "name": "DELETE - Remover aluno do cadastro mínimo (204)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));",
+            "pm.collectionVariables.set('aluno_minimo_id', 'nao-criado');"
+          ] } }],
+          "request": { "method": "DELETE", "url": "{{base_url}}/api/alunos/{{aluno_minimo_id}}/" }
         },
         {
           "name": "GET - Aluno removido não existe mais (404)",
