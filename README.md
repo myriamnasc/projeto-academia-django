@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Django-6.1-092E20?style=flat-square&logo=django&logoColor=white" alt="Django 6.1">
   <img src="https://img.shields.io/badge/Django%20REST%20Framework-3.18-A30000?style=flat-square&logo=django&logoColor=white" alt="Django REST Framework 3.18">
   <img src="https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite">
-  <img src="https://img.shields.io/badge/testes-81%20aprovados-2EA44F?style=flat-square" alt="81 testes aprovados">
+  <img src="https://img.shields.io/badge/testes-102%20aprovados-2EA44F?style=flat-square" alt="102 testes aprovados">
 </p>
 
 <p>
@@ -237,9 +237,9 @@ Model `Aluno` (`alunos/models.py`):
 | `id`                | inteiro (automático)         | Somente leitura                                         |
 | `nome`              | `CharField(100)`             | Obrigatório, mínimo de 3 caracteres                     |
 | `cpf`               | `CharField(11)`, único       | Obrigatório e válido; armazenado apenas com dígitos     |
-| `data_nascimento`   | `DateField`                  | Obrigatório, formato `AAAA-MM-DD`, não pode ser futura  |
+| `data_nascimento`   | `DateField`                  | Obrigatório, formato `AAAA-MM-DD`; idade mínima de 14 anos |
 | `plano`             | `CharField` com choices      | `mensal` (padrão), `trimestral` ou `anual`              |
-| `valor_mensalidade` | `DecimalField(8, 2)`         | Obrigatório, de `0.01` a `999999.99`                    |
+| `valor_mensalidade` | `DecimalField(8, 2)`, opcional | Pode ser omitido ou `null`; se informado, de `0.01` a `999999.99` |
 | `ativo`             | `BooleanField`               | Padrão `true`                                           |
 | `data_matricula`    | `DateTimeField` (`auto_now_add`) | Somente leitura, preenchido na criação              |
 
@@ -255,13 +255,14 @@ A resposta da API inclui também `plano_display` (somente leitura), com o nome d
 | PUT    | `/api/alunos/{id}/`             | Substitui todos os dados do aluno           | 200     |
 | PATCH  | `/api/alunos/{id}/`             | Altera parcialmente o aluno                 | 200     |
 | DELETE | `/api/alunos/{id}/`             | Remove o aluno                              | 204     |
-| POST   | `/api/alunos/{id}/desativar/`   | Desativa a matrícula (ação extra)           | 200     |
+| POST   | `/api/alunos/{id}/cancelar_matricula/` | Cancela a matrícula (`ativo=false`); 409 se já inativo | 200 |
+| POST   | `/api/alunos/{id}/desativar/`   | Mesmo efeito de `cancelar_matricula` (compatibilidade) | 200 |
 | POST   | `/api/alunos/{id}/ativar/`      | Reativa a matrícula (ação extra)            | 200     |
 | GET    | `/api/alunos/resumo/`           | Indicadores gerais (rota auxiliar)          | 200     |
 
 Implementação:
 
-- **CRUD e ações extras:** `AlunoViewSet` (`ModelViewSet`), registrado em um `DefaultRouter`. As ações `desativar` e `ativar` usam `@action(detail=True, methods=["post"])`.
+- **CRUD e ações extras:** `AlunoViewSet` (`ModelViewSet`), registrado em um `DefaultRouter`. As ações `cancelar_matricula` (obrigatória), `desativar` e `ativar` usam `@action(detail=True, methods=["post"])`.
 - **Rota auxiliar:** a função `resumo_alunos`, escrita com `@api_view(["GET"])`.
 
 ## Filtros, busca, ordenação e paginação
@@ -312,6 +313,22 @@ Valores inválidos de `ativo` ou `plano` retornam **400**. Uma página inexisten
 ```
 
 O CPF pode ser enviado com ou sem pontuação e é armazenado apenas com os dígitos.
+
+### POST `/api/alunos/` somente com os campos do enunciado — 201 Created
+
+O campo `valor_mensalidade` é opcional, então o cadastro funciona apenas com os campos exigidos:
+
+```json
+{
+  "nome": "Bruno Lima",
+  "cpf": "11144477735",
+  "data_nascimento": "2005-07-20",
+  "plano": "mensal",
+  "ativo": true
+}
+```
+
+A resposta traz `"valor_mensalidade": null`. Alunos sem mensalidade informada não entram no cálculo de `receita_mensal_ativos`. Os campos `plano` e `ativo` também podem ser omitidos e assumem `mensal` e `true`.
 
 ### GET `/api/alunos/` — 200 OK
 
@@ -407,9 +424,9 @@ O PATCH altera apenas os campos enviados.
 
 Sem corpo na resposta.
 
-### POST `/api/alunos/1/desativar/` — 200 OK
+### POST `/api/alunos/1/cancelar_matricula/` — 200 OK
 
-Retorna o aluno com `"ativo": false`. A ação `ativar` funciona da mesma forma e retorna o aluno com `"ativo": true`.
+Retorna o aluno com `"ativo": false`. Se o aluno já estiver inativo, retorna `409 Conflict`. A ação `desativar` tem o mesmo efeito; a ação `ativar` faz o inverso e retorna o aluno com `"ativo": true`.
 
 ### GET `/api/alunos/resumo/` — 200 OK
 
@@ -435,6 +452,7 @@ As validações ficam em `alunos/serializers.py`. Os erros retornam **400**, com
 | CPF com dígitos verificadores incorretos  | "CPF inválido. Verifique os dígitos informados."                       |
 | CPF já cadastrado                         | "Já existe um aluno cadastrado com este CPF."                          |
 | Data de nascimento futura                 | "A data de nascimento não pode estar no futuro."                       |
+| Aluno com menos de 14 anos                | "O aluno deve ter pelo menos 14 anos."                                 |
 | Data em formato inválido                  | "Data de nascimento inválida. Use o formato AAAA-MM-DD."               |
 | Mensalidade zero ou negativa              | "O valor da mensalidade deve ser maior que zero."                      |
 | Mensalidade não numérica                  | "Informe um número válido para o valor da mensalidade."                |
@@ -450,9 +468,15 @@ A validação do CPF confere os dois dígitos verificadores e rejeita sequência
 
 | Regra                                                      | Resposta          |
 |------------------------------------------------------------|-------------------|
+| Não é possível cancelar a matrícula de um aluno já inativo | `409 Conflict`    |
 | Um aluno inativo não pode ser desativado novamente         | `409 Conflict`    |
 | Um aluno ativo não pode ser ativado novamente              | `409 Conflict`    |
 | Não pode haver dois alunos com o mesmo CPF                 | `400 Bad Request` |
+| O aluno deve ter pelo menos 14 anos                        | `400 Bad Request` |
+
+```json
+{ "detail": "A matrícula deste aluno já está cancelada (aluno inativo)." }
+```
 
 ```json
 { "detail": "Este aluno já está inativo e não pode ser desativado novamente." }
@@ -469,7 +493,7 @@ A validação do CPF confere os dois dígitos verificadores e rejeita sequência
 | 400    | Dados inválidos ou filtro inválido                               | `POST /api/alunos/` com CPF inválido     |
 | 404    | Aluno ou página inexistente                                      | `GET /api/alunos/999999/`                |
 | 405    | Método não permitido na rota                                     | `DELETE /api/alunos/`, `POST /api/alunos/resumo/` |
-| 409    | Regra de negócio violada                                         | Desativar um aluno já inativo            |
+| 409    | Regra de negócio violada                                         | Cancelar a matrícula de um aluno já inativo |
 
 **400 Bad Request:**
 
@@ -496,7 +520,7 @@ A validação do CPF confere os dois dígitos verificadores e rejeita sequência
 **409 Conflict:**
 
 ```json
-{ "detail": "Este aluno já está inativo e não pode ser desativado novamente." }
+{ "detail": "A matrícula deste aluno já está cancelada (aluno inativo)." }
 ```
 
 ## Painel administrativo
@@ -511,11 +535,12 @@ O acesso exige um superusuário, criado com `python manage.py createsuperuser`.
 
 ## Coleção Postman
 
-O arquivo [`colecao/academia-api.postman_collection.json`](colecao/academia-api.postman_collection.json) reúne 26 requisições com 46 asserções:
+O arquivo [`colecao/academia-api.postman_collection.json`](colecao/academia-api.postman_collection.json) reúne 31 requisições com 55 asserções:
 
 - o CRUD com os 6 verbos HTTP;
+- o cadastro apenas com os campos do enunciado, sem `valor_mensalidade`;
 - filtros, filtros combinados, busca, ordenação e paginação;
-- a rota de resumo e as ações `desativar` e `ativar`;
+- a rota de resumo e as ações `cancelar_matricula`, `desativar` e `ativar`;
 - exemplos dos erros 400, 404, 405 e 409.
 
 **Importação:**
@@ -531,6 +556,8 @@ O arquivo [`colecao/academia-api.postman_collection.json`](colecao/academia-api.
 | `base_url`  | `http://127.0.0.1:8000`  | Endereço do servidor                              |
 | `aluno_id`  | `nao-criado`             | Preenchida automaticamente com o id criado no POST |
 | `cpf_teste` | gerado automaticamente   | CPF válido aleatório usado no cadastro            |
+| `aluno_minimo_id` | `nao-criado`       | Id do aluno criado só com os campos do enunciado  |
+| `cpf_minimo` | gerado automaticamente  | CPF válido aleatório do cadastro mínimo           |
 
 **Execução:** com o servidor em execução, use *Run collection* no Postman ou execute pela linha de comando com o Newman:
 
@@ -538,9 +565,9 @@ O arquivo [`colecao/academia-api.postman_collection.json`](colecao/academia-api.
 npx newman run colecao/academia-api.postman_collection.json
 ```
 
-A coleção cria um aluno fictício e executa todas as operações **somente sobre ele**, removendo-o ao final. Se o cadastro falhar, `aluno_id` permanece `nao-criado` e nenhum registro existente é alterado ou excluído.
+A coleção cria dois alunos fictícios e executa todas as operações **somente sobre eles**, removendo-os ao final. Se um cadastro falhar, o id correspondente permanece `nao-criado` e nenhum registro existente é alterado ou excluído.
 
-**Resultado da execução (Newman 6.2.1, servidor local):** 26 requisições, 46 asserções, **0 falhas**.
+**Resultado da execução (Newman 6.2.1, servidor local):** 31 requisições, 55 asserções, **0 falhas**.
 
 ## Testes automatizados
 
@@ -552,13 +579,15 @@ Os testes ficam em `alunos/tests.py` e rodam em um banco temporário, criado e d
 
 - o CRUD com os 6 verbos e os status 200, 201 e 204;
 - todas as validações, incluindo zero, valores negativos e os limites da mensalidade;
+- o cadastro sem `valor_mensalidade` (omitido, `null` ou vazio no formulário HTML) e a validação do campo quando informado;
 - os erros 400 e 404, e o 405 em cada rota;
 - filtros, filtros combinados, busca, ordenação e paginação;
 - a rota de resumo e o cálculo da receita mensal dos alunos ativos;
-- as ações `desativar` e `ativar` e as regras de negócio (409);
+- a ação obrigatória `cancelar_matricula`, as ações `desativar` e `ativar` e as regras de negócio (409);
+- a idade mínima de 14 anos, incluindo o limite exato e nascidos em 29 de fevereiro;
 - a API navegável, o painel administrativo, o redirecionamento da raiz e as configurações do projeto.
 
-**Resultado da execução:** 81 testes executados, **81 aprovados, 0 falhas**.
+**Resultado da execução:** 102 testes executados, **102 aprovados, 0 falhas**.
 
 ## Segurança
 

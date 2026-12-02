@@ -6,16 +6,39 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .admin import AlunoAdmin
 from .models import Aluno
-from .serializers import AlunoSerializer, cpf_valido
+from .serializers import AlunoSerializer, calcular_idade, cpf_valido
 
 CPF_VALIDO_1 = "52998224725"
 CPF_VALIDO_2 = "11144477735"
 CPF_VALIDO_3 = "39053344705"
+
+
+def anos_atras(anos):
+    """Data de exatamente `anos` anos antes de hoje (29/02 vira 28/02)."""
+    hoje = timezone.localdate()
+    try:
+        return hoje.replace(year=hoje.year - anos)
+    except ValueError:
+        return hoje.replace(year=hoje.year - anos, day=28)
+
+
+class CalcularIdadeTests(APITestCase):
+    def test_antes_durante_e_depois_do_aniversario(self):
+        nascimento = date(2010, 6, 15)
+        self.assertEqual(calcular_idade(nascimento, date(2024, 6, 14)), 13)
+        self.assertEqual(calcular_idade(nascimento, date(2024, 6, 15)), 14)
+        self.assertEqual(calcular_idade(nascimento, date(2024, 12, 31)), 14)
+
+    def test_nascido_em_29_de_fevereiro(self):
+        nascimento = date(2008, 2, 29)
+        self.assertEqual(calcular_idade(nascimento, date(2022, 2, 28)), 13)
+        self.assertEqual(calcular_idade(nascimento, date(2022, 3, 1)), 14)
 
 
 class CpfValidoTests(APITestCase):
@@ -198,6 +221,37 @@ class AlunoAPITests(APITestCase):
             "A data de nascimento não pode estar no futuro.",
         )
 
+    def test_idade_minima_14_anos(self):
+        # Um dia antes de completar 14 anos: rejeitado.
+        quase_14 = (anos_atras(14) + timedelta(days=1)).isoformat()
+        resp = self.client.post(
+            self.lista_url, self.payload(data_nascimento=quase_14), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            str(resp.data["data_nascimento"][0]),
+            "O aluno deve ter pelo menos 14 anos.",
+        )
+        self.assertFalse(Aluno.objects.filter(cpf=CPF_VALIDO_3).exists())
+
+    def test_exatamente_14_anos_e_aceito(self):
+        resp = self.client.post(
+            self.lista_url,
+            self.payload(data_nascimento=anos_atras(14).isoformat()),
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+    def test_patch_com_idade_menor_que_14_anos(self):
+        resp = self.client.patch(
+            self.detalhe_url(self.aluno.pk),
+            {"data_nascimento": anos_atras(10).isoformat()},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.aluno.refresh_from_db()
+        self.assertEqual(self.aluno.data_nascimento, date(1995, 5, 10))
+
     def test_data_nascimento_formato_invalido(self):
         resp = self.client.post(
             self.lista_url, self.payload(data_nascimento="10/05/1995"), format="json"
@@ -358,6 +412,70 @@ class AlunoAPITests(APITestCase):
     def test_resumo_url(self):
         self.assertEqual(self.resumo_url, "/api/alunos/resumo/")
 
+    # ---------- Ação obrigatória do Grupo 04: cancelar_matricula ----------
+    def test_cancelar_matricula_url(self):
+        self.assertEqual(
+            reverse("aluno-cancelar-matricula", args=[7]),
+            "/api/alunos/7/cancelar_matricula/",
+        )
+
+    def test_cancelar_matricula_aluno_ativo(self):
+        resp = self.client.post(f"/api/alunos/{self.aluno.pk}/cancelar_matricula/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(resp.data["ativo"])
+        self.aluno.refresh_from_db()
+        self.assertFalse(self.aluno.ativo)
+        self.assertEqual(self.aluno.nome, "Ana Souza")  # demais campos preservados
+
+    def test_cancelar_matricula_aluno_ja_inativo_409(self):
+        resp = self.client.post(f"/api/alunos/{self.inativo.pk}/cancelar_matricula/")
+        self.assertEqual(resp.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(
+            resp.data["detail"],
+            "A matrícula deste aluno já está cancelada (aluno inativo).",
+        )
+        self.inativo.refresh_from_db()
+        self.assertFalse(self.inativo.ativo)
+
+    def test_cancelar_matricula_duas_vezes(self):
+        url = f"/api/alunos/{self.aluno.pk}/cancelar_matricula/"
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_409_CONFLICT)
+
+    def test_cancelar_matricula_id_inexistente_404(self):
+        resp = self.client.post("/api/alunos/99999/cancelar_matricula/")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(resp.data["detail"], "Aluno não encontrado.")
+
+    def test_cancelar_matricula_somente_post(self):
+        url = f"/api/alunos/{self.aluno.pk}/cancelar_matricula/"
+        for metodo in ("get", "put", "patch", "delete"):
+            resp = getattr(self.client, metodo)(url, format="json")
+            self.assertEqual(resp.status_code, status.HTTP_405_METHOD_NOT_ALLOWED, metodo)
+        self.aluno.refresh_from_db()
+        self.assertTrue(self.aluno.ativo)
+
+    def test_aluno_cancelado_pode_ser_reativado(self):
+        self.client.post(f"/api/alunos/{self.aluno.pk}/cancelar_matricula/")
+        resp = self.client.post(reverse("aluno-ativar", args=[self.aluno.pk]))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data["ativo"])
+
+    def test_data_matricula_presente_e_somente_leitura(self):
+        resp = self.client.get(self.detalhe_url(self.aluno.pk))
+        self.assertIn("data_matricula", resp.data)
+        self.assertIsNotNone(resp.data["data_matricula"])
+        original = resp.data["data_matricula"]
+        self.client.patch(
+            self.detalhe_url(self.aluno.pk),
+            {"data_matricula": "2000-01-01T00:00:00Z"},
+            format="json",
+        )
+        self.assertEqual(
+            self.client.get(self.detalhe_url(self.aluno.pk)).data["data_matricula"],
+            original,
+        )
+
     # ---------- Ação extra / regra de negócio ----------
     def test_desativar_aluno_ativo(self):
         resp = self.client.post(reverse("aluno-desativar", args=[self.aluno.pk]))
@@ -456,21 +574,78 @@ class AlunoAPITests(APITestCase):
             "O valor da mensalidade deve ser maior que zero.",
         )
 
-    def test_mensalidade_obrigatoria_e_nao_nula(self):
-        dados = self.payload()
-        del dados["valor_mensalidade"]
+    # ---------- valor_mensalidade opcional ----------
+    def test_cadastro_somente_com_campos_do_enunciado(self):
+        # Campos exigidos pelo enunciado do Grupo 04 (sem valor_mensalidade).
+        dados = {
+            "nome": "Carla Mendes",
+            "cpf": CPF_VALIDO_3,
+            "data_nascimento": "2000-03-15",
+            "plano": "anual",
+            "ativo": True,
+        }
         resp = self.client.post(self.lista_url, dados, format="json")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(
-            str(resp.data["valor_mensalidade"][0]), "O valor da mensalidade é obrigatório."
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        self.assertIsNone(resp.data["valor_mensalidade"])
+        self.assertIsNotNone(resp.data["data_matricula"])
+        aluno = Aluno.objects.get(cpf=CPF_VALIDO_3)
+        self.assertIsNone(aluno.valor_mensalidade)
+        self.assertEqual(aluno.plano, "anual")
+
+    def test_cadastro_minimo_usa_padroes_de_plano_e_ativo(self):
+        resp = self.client.post(
+            self.lista_url,
+            {"nome": "Carla Mendes", "cpf": CPF_VALIDO_3, "data_nascimento": "2000-03-15"},
+            format="json",
         )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        self.assertEqual(resp.data["plano"], "mensal")
+        self.assertTrue(resp.data["ativo"])
+        self.assertIsNone(resp.data["valor_mensalidade"])
+
+    def test_cadastro_com_valor_mensalidade_nulo(self):
         resp = self.client.post(
             self.lista_url, self.payload(valor_mensalidade=None), format="json"
         )
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(
-            str(resp.data["valor_mensalidade"][0]), "O valor da mensalidade é obrigatório."
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        self.assertIsNone(resp.data["valor_mensalidade"])
+
+    def test_mensalidade_opcional_continua_validada_quando_informada(self):
+        for valor in ("0", "-1", "abc", "10.999", "1000000.00"):
+            resp = self.client.post(
+                self.lista_url, self.payload(valor_mensalidade=valor), format="json"
+            )
+            self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, valor)
+            self.assertIn("valor_mensalidade", resp.data, valor)
+        self.assertFalse(Aluno.objects.filter(cpf=CPF_VALIDO_3).exists())
+
+    def test_patch_pode_remover_e_informar_mensalidade(self):
+        url = self.detalhe_url(self.aluno.pk)
+        resp = self.client.patch(url, {"valor_mensalidade": None}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.aluno.refresh_from_db()
+        self.assertIsNone(self.aluno.valor_mensalidade)
+        resp = self.client.patch(url, {"valor_mensalidade": "79.90"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.aluno.refresh_from_db()
+        self.assertEqual(self.aluno.valor_mensalidade, Decimal("79.90"))
+
+    def test_resumo_ignora_mensalidade_nao_informada(self):
+        self.client.post(
+            self.lista_url, self.payload(valor_mensalidade=None), format="json"
         )
+        resp = self.client.get(self.resumo_url)
+        self.assertEqual(resp.data["total_alunos"], 3)
+        self.assertEqual(resp.data["alunos_ativos"], 2)
+        self.assertEqual(resp.data["receita_mensal_ativos"], "120.00")
+
+    def test_ordenacao_por_mensalidade_com_valor_nulo(self):
+        self.client.post(
+            self.lista_url, self.payload(valor_mensalidade=None), format="json"
+        )
+        resp = self.client.get(self.lista_url, {"ordering": "-valor_mensalidade"})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["count"], 3)
 
     def test_mensalidade_negativa_no_patch_nao_altera_o_banco(self):
         resp = self.client.patch(
@@ -648,7 +823,7 @@ class AlunoAPITests(APITestCase):
         self.assertEqual(resp.data["detail"], "Este aluno já está ativo.")
 
     def test_acoes_extras_com_id_inexistente_404(self):
-        for nome_rota in ("aluno-desativar", "aluno-ativar"):
+        for nome_rota in ("aluno-cancelar-matricula", "aluno-desativar", "aluno-ativar"):
             resp = self.client.post(reverse(nome_rota, args=[99999]))
             self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND, nome_rota)
             self.assertEqual(resp.data["detail"], "Aluno não encontrado.")
@@ -727,12 +902,36 @@ class InterfaceNavegavelTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertTrue(Aluno.objects.filter(cpf=CPF_VALIDO_3).exists())
 
+    def test_cadastro_pelo_formulario_html_sem_mensalidade(self):
+        # No formulário HTML o campo vazio chega como "" e deve virar null.
+        resp = self.client.post(
+            reverse("aluno-list"),
+            {
+                "nome": "Carla Mendes",
+                "cpf": CPF_VALIDO_3,
+                "data_nascimento": "2000-03-15",
+                "plano": "mensal",
+                "valor_mensalidade": "",
+                "ativo": "true",
+            },
+            HTTP_ACCEPT="text/html",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(Aluno.objects.get(cpf=CPF_VALIDO_3).valor_mensalidade)
+
     def test_resumo_e_acao_em_html(self):
         self.html(reverse("aluno-resumo"))
         resp = self.client.post(
             reverse("aluno-desativar", args=[self.aluno.pk]), HTTP_ACCEPT="text/html"
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_cancelar_matricula_em_html(self):
+        resp = self.client.post(
+            reverse("aluno-cancelar-matricula", args=[self.aluno.pk]), HTTP_ACCEPT="text/html"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("text/html", resp["Content-Type"])
 
 
 class AdminTests(APITestCase):
@@ -779,6 +978,9 @@ class ConfiguracaoTests(APITestCase):
     def test_rotas_com_prefixo_api(self):
         self.assertEqual(reverse("aluno-list"), "/api/alunos/")
         self.assertEqual(reverse("aluno-detail", args=[1]), "/api/alunos/1/")
+        self.assertEqual(
+            reverse("aluno-cancelar-matricula", args=[1]), "/api/alunos/1/cancelar_matricula/"
+        )
         self.assertEqual(reverse("aluno-desativar", args=[1]), "/api/alunos/1/desativar/")
         self.assertEqual(reverse("aluno-ativar", args=[1]), "/api/alunos/1/ativar/")
 
