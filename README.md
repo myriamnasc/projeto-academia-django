@@ -1,0 +1,536 @@
+# Sistema de Gerenciamento de Academia — API REST
+
+API REST desenvolvida com Django e Django REST Framework para o cadastro e o acompanhamento de alunos de uma academia.
+
+**Grupo 04**
+
+| Integrantes |
+|-------------|
+| Alana       |
+| Myriam      |
+| Ian         |
+| Jonathan    |
+| Isabel      |
+
+---
+
+## Sumário
+
+1. [Descrição do problema](#descrição-do-problema)
+2. [Objetivo do sistema](#objetivo-do-sistema)
+3. [Tecnologias](#tecnologias)
+4. [Estrutura de pastas](#estrutura-de-pastas)
+5. [Instalação e execução](#instalação-e-execução)
+6. [Modelo de dados](#modelo-de-dados)
+7. [Endpoints](#endpoints)
+8. [Filtros, busca, ordenação e paginação](#filtros-busca-ordenação-e-paginação)
+9. [Exemplos de requisição e resposta](#exemplos-de-requisição-e-resposta)
+10. [Validações](#validações)
+11. [Regras de negócio](#regras-de-negócio)
+12. [Erros HTTP](#erros-http)
+13. [Painel administrativo](#painel-administrativo)
+14. [Coleção Postman](#coleção-postman)
+15. [Testes automatizados](#testes-automatizados)
+16. [Segurança](#segurança)
+
+---
+
+## Descrição do problema
+
+Academias costumam controlar matrículas em planilhas ou cadernos, o que gera cadastros duplicados, CPFs inválidos, valores de mensalidade inconsistentes e dificuldade para saber quantos alunos estão ativos. Sem uma fonte única de dados, também é difícil consultar rapidamente a distribuição dos alunos por plano e a receita mensal prevista.
+
+## Objetivo do sistema
+
+Oferecer uma API REST que centralize o cadastro de alunos. A API:
+
+- valida os dados na entrada (CPF, data de nascimento e mensalidade);
+- permite consultar, filtrar, buscar e ordenar os alunos;
+- controla a ativação e a desativação de matrículas, seguindo regras de negócio;
+- disponibiliza um resumo com os principais indicadores da academia.
+
+## Tecnologias
+
+| Tecnologia            | Versão  |
+|-----------------------|---------|
+| Python                | 3.13    |
+| Django                | 6.1.3   |
+| Django REST Framework | 3.18.3  |
+| SQLite                | banco de desenvolvimento |
+
+## Estrutura de pastas
+
+```
+projeto-academia-django/
+├── config/                     # Projeto Django
+│   ├── settings.py             # Configurações (apps, idioma, fuso, DRF, variáveis de ambiente)
+│   ├── urls.py                 # Rotas principais: /, /admin/ e /api/
+│   ├── asgi.py
+│   └── wsgi.py
+├── alunos/                     # App do recurso principal
+│   ├── migrations/             # Migrations do model Aluno
+│   ├── admin.py                # Configuração do painel administrativo
+│   ├── models.py               # Model Aluno
+│   ├── serializers.py          # AlunoSerializer e validações
+│   ├── views.py                # AlunoViewSet (ModelViewSet) e resumo_alunos (@api_view)
+│   ├── urls.py                 # DefaultRouter e rota auxiliar
+│   └── tests.py                # Testes automatizados
+├── colecao/
+│   └── academia-api.postman_collection.json
+├── .env.example                # Modelo das variáveis de ambiente
+├── .gitignore
+├── iniciar_projeto.ps1         # Inicialização automática no Windows
+├── manage.py
+├── requirements.txt
+└── README.md
+```
+
+## Instalação e execução
+
+### Pré-requisitos
+
+- Python 3.13 (ou superior) com `pip`
+- Git
+- Opcional: Postman, Insomnia ou Node.js (para executar a coleção com o Newman)
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/myriamnasc/projeto-academia-django.git
+cd projeto-academia-django
+```
+
+### 2. Criar e ativar o ambiente virtual
+
+```powershell
+# Windows (PowerShell)
+python -m venv venv
+venv\Scripts\Activate.ps1
+```
+
+```bash
+# Linux / macOS
+python3 -m venv venv
+source venv/bin/activate
+```
+
+> No Windows, se a ativação for bloqueada pela política de execução, rode antes `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
+
+### 3. Instalar as dependências
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Configurar as variáveis de ambiente
+
+No ambiente de desenvolvimento, **nenhuma configuração é obrigatória**. Sem variáveis definidas, o projeto usa `DEBUG=True`, aceita os hosts `127.0.0.1` e `localhost` e usa uma chave exclusiva de desenvolvimento.
+
+Para outros ambientes, defina as variáveis descritas em [`.env.example`](.env.example):
+
+| Variável               | Padrão                    | Descrição                                          |
+|------------------------|---------------------------|----------------------------------------------------|
+| `DJANGO_SECRET_KEY`    | chave de desenvolvimento  | Chave secreta do Django; obrigatória com `DJANGO_DEBUG=False` |
+| `DJANGO_DEBUG`         | `True`                    | Use `False` fora do desenvolvimento                |
+| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost`     | Hosts aceitos, separados por vírgula               |
+
+```powershell
+# Windows (PowerShell) — vale para o terminal atual
+$env:DJANGO_SECRET_KEY = python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+$env:DJANGO_DEBUG = "False"
+```
+
+```bash
+# Linux / macOS
+export DJANGO_SECRET_KEY="$(python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')"
+export DJANGO_DEBUG=False
+```
+
+Com `DJANGO_DEBUG=False` e sem `DJANGO_SECRET_KEY`, o Django não inicia (`ImproperlyConfigured`). Isso impede que a chave de desenvolvimento seja usada fora do ambiente local.
+
+### 5. Aplicar as migrações
+
+```bash
+python manage.py migrate
+```
+
+### 6. Criar o superusuário
+
+```bash
+python manage.py createsuperuser
+```
+
+### 7. Iniciar o servidor
+
+```bash
+python manage.py runserver
+```
+
+| Endereço                                   | Conteúdo                                       |
+|--------------------------------------------|------------------------------------------------|
+| http://127.0.0.1:8000/                     | Redireciona para a API navegável               |
+| http://127.0.0.1:8000/api/                 | Raiz da API navegável do Django REST Framework |
+| http://127.0.0.1:8000/api/alunos/          | Listagem e cadastro de alunos                  |
+| http://127.0.0.1:8000/api/alunos/resumo/   | Resumo com indicadores                         |
+| http://127.0.0.1:8000/admin/               | Painel administrativo                          |
+
+### Inicialização automática no Windows
+
+O script `iniciar_projeto.ps1` faz as etapas de execução em um único comando:
+
+1. localiza o ambiente virtual (`venv\` ou `.venv\`) ou cria um novo;
+2. instala as dependências, se necessário;
+3. aplica as migrações;
+4. inicia o servidor e abre a API navegável no navegador.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\iniciar_projeto.ps1
+```
+
+Parâmetros opcionais: `-Porta 8080` e `-SemNavegador`. O superusuário continua sendo criado manualmente, com `python manage.py createsuperuser`.
+
+### API navegável
+
+Ao acessar as rotas pelo navegador, o Django REST Framework exibe uma interface HTML:
+
+- `/api/alunos/` lista os alunos e exibe o formulário de cadastro (POST);
+- `/api/alunos/{id}/` exibe o aluno, com os formulários de edição (PUT e PATCH) e o botão **DELETE**;
+- filtros, busca, ordenação e paginação são aplicados pela própria URL.
+
+## Modelo de dados
+
+Model `Aluno` (`alunos/models.py`):
+
+| Campo               | Tipo                         | Regras                                                  |
+|---------------------|------------------------------|---------------------------------------------------------|
+| `id`                | inteiro (automático)         | Somente leitura                                         |
+| `nome`              | `CharField(100)`             | Obrigatório, mínimo de 3 caracteres                     |
+| `cpf`               | `CharField(11)`, único       | Obrigatório e válido; armazenado apenas com dígitos     |
+| `data_nascimento`   | `DateField`                  | Obrigatório, formato `AAAA-MM-DD`, não pode ser futura  |
+| `plano`             | `CharField` com choices      | `mensal` (padrão), `trimestral` ou `anual`              |
+| `valor_mensalidade` | `DecimalField(8, 2)`         | Obrigatório, de `0.01` a `999999.99`                    |
+| `ativo`             | `BooleanField`               | Padrão `true`                                           |
+| `data_matricula`    | `DateTimeField` (`auto_now_add`) | Somente leitura, preenchido na criação              |
+
+A resposta da API inclui também `plano_display` (somente leitura), com o nome do plano para exibição. A ordenação padrão é por `nome`.
+
+## Endpoints
+
+| Verbo  | Rota                            | Descrição                                   | Sucesso |
+|--------|---------------------------------|---------------------------------------------|---------|
+| GET    | `/api/alunos/`                  | Lista os alunos (paginado, com filtros)     | 200     |
+| POST   | `/api/alunos/`                  | Cadastra um aluno                           | 201     |
+| GET    | `/api/alunos/{id}/`             | Detalha um aluno                            | 200     |
+| PUT    | `/api/alunos/{id}/`             | Substitui todos os dados do aluno           | 200     |
+| PATCH  | `/api/alunos/{id}/`             | Altera parcialmente o aluno                 | 200     |
+| DELETE | `/api/alunos/{id}/`             | Remove o aluno                              | 204     |
+| POST   | `/api/alunos/{id}/desativar/`   | Desativa a matrícula (ação extra)           | 200     |
+| POST   | `/api/alunos/{id}/ativar/`      | Reativa a matrícula (ação extra)            | 200     |
+| GET    | `/api/alunos/resumo/`           | Indicadores gerais (rota auxiliar)          | 200     |
+
+Implementação:
+
+- **CRUD e ações extras:** `AlunoViewSet` (`ModelViewSet`), registrado em um `DefaultRouter`. As ações `desativar` e `ativar` usam `@action(detail=True, methods=["post"])`.
+- **Rota auxiliar:** a função `resumo_alunos`, escrita com `@api_view(["GET"])`.
+
+## Filtros, busca, ordenação e paginação
+
+| Parâmetro      | Exemplo                                      | Efeito                                                   |
+|----------------|----------------------------------------------|----------------------------------------------------------|
+| `ativo`        | `/api/alunos/?ativo=true`                    | Filtra por situação (`true`/`false`, `1`/`0`, `sim`/`nao`) |
+| `plano`        | `/api/alunos/?plano=mensal`                  | Filtra por plano (`mensal`, `trimestral` ou `anual`)     |
+| `nome`         | `/api/alunos/?nome=ana`                      | Nome contém o texto (sem diferenciar maiúsculas)         |
+| `search`       | `/api/alunos/?search=ana`                    | Busca em nome e CPF                                      |
+| `ordering`     | `/api/alunos/?ordering=-valor_mensalidade`   | Ordena por `nome`, `data_nascimento`, `valor_mensalidade` ou `data_matricula`; o prefixo `-` inverte a ordem |
+| `page`         | `/api/alunos/?page=2`                        | Paginação com 10 registros por página                    |
+
+Os parâmetros podem ser combinados:
+
+```
+GET /api/alunos/?ativo=true&plano=mensal&search=ana&ordering=-valor_mensalidade&page=1
+```
+
+Valores inválidos de `ativo` ou `plano` retornam **400**. Uma página inexistente retorna **404**.
+
+## Exemplos de requisição e resposta
+
+### POST `/api/alunos/` — 201 Created
+
+```json
+{
+  "nome": "Carla Mendes",
+  "cpf": "390.533.447-05",
+  "data_nascimento": "2000-03-15",
+  "plano": "trimestral",
+  "valor_mensalidade": "105.50"
+}
+```
+
+```json
+{
+  "id": 1,
+  "nome": "Carla Mendes",
+  "cpf": "39053344705",
+  "data_nascimento": "2000-03-15",
+  "plano": "trimestral",
+  "plano_display": "Trimestral",
+  "valor_mensalidade": "105.50",
+  "ativo": true,
+  "data_matricula": "2026-12-02T00:42:33.966527-03:00"
+}
+```
+
+O CPF pode ser enviado com ou sem pontuação e é armazenado apenas com os dígitos.
+
+### GET `/api/alunos/` — 200 OK
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "nome": "Carla Mendes",
+      "cpf": "39053344705",
+      "data_nascimento": "2000-03-15",
+      "plano": "trimestral",
+      "plano_display": "Trimestral",
+      "valor_mensalidade": "105.50",
+      "ativo": true,
+      "data_matricula": "2026-12-02T00:42:33.966527-03:00"
+    }
+  ]
+}
+```
+
+### GET `/api/alunos/1/` — 200 OK
+
+```json
+{
+  "id": 1,
+  "nome": "Carla Mendes",
+  "cpf": "39053344705",
+  "data_nascimento": "2000-03-15",
+  "plano": "trimestral",
+  "plano_display": "Trimestral",
+  "valor_mensalidade": "105.50",
+  "ativo": true,
+  "data_matricula": "2026-12-02T00:42:33.966527-03:00"
+}
+```
+
+### PUT `/api/alunos/1/` — 200 OK
+
+O PUT substitui o recurso e exige todos os campos obrigatórios.
+
+```json
+{
+  "nome": "Carla Mendes Silva",
+  "cpf": "39053344705",
+  "data_nascimento": "2000-03-15",
+  "plano": "anual",
+  "valor_mensalidade": "89.90",
+  "ativo": true
+}
+```
+
+```json
+{
+  "id": 1,
+  "nome": "Carla Mendes Silva",
+  "cpf": "39053344705",
+  "data_nascimento": "2000-03-15",
+  "plano": "anual",
+  "plano_display": "Anual",
+  "valor_mensalidade": "89.90",
+  "ativo": true,
+  "data_matricula": "2026-12-02T00:42:33.966527-03:00"
+}
+```
+
+### PATCH `/api/alunos/1/` — 200 OK
+
+O PATCH altera apenas os campos enviados.
+
+```json
+{ "valor_mensalidade": "99.90" }
+```
+
+```json
+{
+  "id": 1,
+  "nome": "Carla Mendes Silva",
+  "cpf": "39053344705",
+  "data_nascimento": "2000-03-15",
+  "plano": "anual",
+  "plano_display": "Anual",
+  "valor_mensalidade": "99.90",
+  "ativo": true,
+  "data_matricula": "2026-12-02T00:42:33.966527-03:00"
+}
+```
+
+### DELETE `/api/alunos/1/` — 204 No Content
+
+Sem corpo na resposta.
+
+### POST `/api/alunos/1/desativar/` — 200 OK
+
+Retorna o aluno com `"ativo": false`. A ação `ativar` funciona da mesma forma e retorna o aluno com `"ativo": true`.
+
+### GET `/api/alunos/resumo/` — 200 OK
+
+```json
+{
+  "total_alunos": 10,
+  "alunos_ativos": 8,
+  "alunos_inativos": 2,
+  "alunos_por_plano": { "mensal": 5, "trimestral": 3, "anual": 2 },
+  "receita_mensal_ativos": "839.20"
+}
+```
+
+`receita_mensal_ativos` é a soma de `valor_mensalidade` dos alunos ativos.
+
+## Validações
+
+As validações ficam em `alunos/serializers.py`. Os erros retornam **400**, com mensagens em português associadas a cada campo.
+
+| Situação                                  | Mensagem                                                               |
+|-------------------------------------------|------------------------------------------------------------------------|
+| CPF com letras ou formato incorreto       | "CPF em formato inválido. Use 11 dígitos ou o formato 000.000.000-00." |
+| CPF com dígitos verificadores incorretos  | "CPF inválido. Verifique os dígitos informados."                       |
+| CPF já cadastrado                         | "Já existe um aluno cadastrado com este CPF."                          |
+| Data de nascimento futura                 | "A data de nascimento não pode estar no futuro."                       |
+| Data em formato inválido                  | "Data de nascimento inválida. Use o formato AAAA-MM-DD."               |
+| Mensalidade zero ou negativa              | "O valor da mensalidade deve ser maior que zero."                      |
+| Mensalidade não numérica                  | "Informe um número válido para o valor da mensalidade."                |
+| Mensalidade com mais de 2 casas decimais  | "O valor da mensalidade deve ter no máximo 2 casas decimais."          |
+| Mensalidade acima de 999999.99            | "O valor da mensalidade deve ter no máximo 8 dígitos."                 |
+| Nome com menos de 3 caracteres            | "O nome deve ter pelo menos 3 caracteres."                             |
+| Plano inexistente                         | "Plano inválido. Opções: mensal, trimestral ou anual."                 |
+| Campo obrigatório ausente                 | "O nome é obrigatório.", "O CPF é obrigatório." etc.                   |
+
+A validação do CPF confere os dois dígitos verificadores e rejeita sequências repetidas (ex.: `111.111.111-11`). Na edição, o próprio aluno é desconsiderado na verificação de duplicidade.
+
+## Regras de negócio
+
+| Regra                                                      | Resposta          |
+|------------------------------------------------------------|-------------------|
+| Um aluno inativo não pode ser desativado novamente         | `409 Conflict`    |
+| Um aluno ativo não pode ser ativado novamente              | `409 Conflict`    |
+| Não pode haver dois alunos com o mesmo CPF                 | `400 Bad Request` |
+
+```json
+{ "detail": "Este aluno já está inativo e não pode ser desativado novamente." }
+```
+
+```json
+{ "detail": "Este aluno já está ativo." }
+```
+
+## Erros HTTP
+
+| Status | Situação                                                         | Exemplo                                  |
+|--------|------------------------------------------------------------------|------------------------------------------|
+| 400    | Dados inválidos ou filtro inválido                               | `POST /api/alunos/` com CPF inválido     |
+| 404    | Aluno ou página inexistente                                      | `GET /api/alunos/999999/`                |
+| 405    | Método não permitido na rota                                     | `DELETE /api/alunos/`, `POST /api/alunos/resumo/` |
+| 409    | Regra de negócio violada                                         | Desativar um aluno já inativo            |
+
+**400 Bad Request:**
+
+```json
+{
+  "cpf": ["CPF inválido. Verifique os dígitos informados."],
+  "data_nascimento": ["A data de nascimento não pode estar no futuro."],
+  "valor_mensalidade": ["O valor da mensalidade deve ser maior que zero."]
+}
+```
+
+**404 Not Found:**
+
+```json
+{ "detail": "Aluno não encontrado." }
+```
+
+**405 Method Not Allowed:**
+
+```json
+{ "detail": "Método \"DELETE\" não é permitido." }
+```
+
+**409 Conflict:**
+
+```json
+{ "detail": "Este aluno já está inativo e não pode ser desativado novamente." }
+```
+
+## Painel administrativo
+
+O model `Aluno` está registrado em `/admin/` com:
+
+- `list_display`: id, nome, CPF, plano, mensalidade, situação e data da matrícula;
+- `list_filter`: plano e situação (ativo);
+- `search_fields`: nome e CPF.
+
+O acesso exige um superusuário, criado com `python manage.py createsuperuser`.
+
+## Coleção Postman
+
+O arquivo [`colecao/academia-api.postman_collection.json`](colecao/academia-api.postman_collection.json) reúne 26 requisições com 46 asserções:
+
+- o CRUD com os 6 verbos HTTP;
+- filtros, filtros combinados, busca, ordenação e paginação;
+- a rota de resumo e as ações `desativar` e `ativar`;
+- exemplos dos erros 400, 404, 405 e 409.
+
+**Importação:**
+
+- Postman: *Import* → selecionar o arquivo;
+- Insomnia: *Import/Export* → *Import Data*;
+- Thunder Client: *Collections* → *Import*.
+
+**Variáveis da coleção:**
+
+| Variável    | Valor inicial            | Uso                                               |
+|-------------|--------------------------|---------------------------------------------------|
+| `base_url`  | `http://127.0.0.1:8000`  | Endereço do servidor                              |
+| `aluno_id`  | `nao-criado`             | Preenchida automaticamente com o id criado no POST |
+| `cpf_teste` | gerado automaticamente   | CPF válido aleatório usado no cadastro            |
+
+**Execução:** com o servidor em execução, use *Run collection* no Postman ou execute pela linha de comando com o Newman:
+
+```bash
+npx newman run colecao/academia-api.postman_collection.json
+```
+
+A coleção cria um aluno fictício e executa todas as operações **somente sobre ele**, removendo-o ao final. Se o cadastro falhar, `aluno_id` permanece `nao-criado` e nenhum registro existente é alterado ou excluído.
+
+**Resultado da execução (Newman 6.2.1, servidor local):** 26 requisições, 46 asserções, **0 falhas**.
+
+## Testes automatizados
+
+```bash
+python manage.py test -v 2
+```
+
+Os testes ficam em `alunos/tests.py` e rodam em um banco temporário, criado e descartado automaticamente. Eles cobrem:
+
+- o CRUD com os 6 verbos e os status 200, 201 e 204;
+- todas as validações, incluindo zero, valores negativos e os limites da mensalidade;
+- os erros 400 e 404, e o 405 em cada rota;
+- filtros, filtros combinados, busca, ordenação e paginação;
+- a rota de resumo e o cálculo da receita mensal dos alunos ativos;
+- as ações `desativar` e `ativar` e as regras de negócio (409);
+- a API navegável, o painel administrativo, o redirecionamento da raiz e as configurações do projeto.
+
+**Resultado da execução:** 81 testes executados, **81 aprovados, 0 falhas**.
+
+## Segurança
+
+- `SECRET_KEY`, `DEBUG` e `ALLOWED_HOSTS` são lidos de variáveis de ambiente.
+- O repositório não contém senhas, tokens nem credenciais. Cada ambiente cria o próprio superusuário.
+- O `.gitignore` exclui `venv/`, `.venv/`, `db.sqlite3`, `__pycache__/`, `.env` e arquivos temporários.
+- A API não exige autenticação, pois os requisitos do projeto não a preveem. O painel administrativo exige login de superusuário.
