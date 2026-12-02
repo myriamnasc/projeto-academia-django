@@ -1,16 +1,48 @@
-# Sistema de Gerenciamento de Academia — API REST
+<div align="center">
 
-API REST desenvolvida com Django e Django REST Framework para o cadastro e o acompanhamento de alunos de uma academia.
+<h1>Sistema de Gerenciamento de Academia</h1>
 
-**Grupo 04**
+<p><strong>API REST para cadastro de alunos, controle de matrículas e indicadores da academia</strong></p>
 
-| Integrantes |
-|-------------|
-| Alana       |
-| Myriam      |
-| Ian         |
-| Jonathan    |
-| Isabel      |
+<p>
+  <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/Django-6.1-092E20?style=flat-square&logo=django&logoColor=white" alt="Django 6.1">
+  <img src="https://img.shields.io/badge/Django%20REST%20Framework-3.18-A30000?style=flat-square&logo=django&logoColor=white" alt="Django REST Framework 3.18">
+  <img src="https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/testes-81%20aprovados-2EA44F?style=flat-square" alt="81 testes aprovados">
+</p>
+
+<p>
+  <a href="#instalação-e-execução">Instalação</a> ·
+  <a href="#endpoints">Endpoints</a> ·
+  <a href="#exemplos-de-requisição-e-resposta">Exemplos</a> ·
+  <a href="#coleção-postman">Coleção Postman</a> ·
+  <a href="#testes-automatizados">Testes</a>
+</p>
+
+</div>
+
+<br>
+
+A API centraliza o cadastro dos alunos de uma academia e valida os dados na entrada: CPF com dígitos verificadores, data de nascimento e valor da mensalidade. Ela também oferece filtros, busca, ordenação e paginação, controla a ativação e a desativação de matrículas por meio de regras de negócio e disponibiliza um resumo com o total de alunos, a distribuição por plano e a receita mensal dos alunos ativos.
+
+O projeto foi construído com Django e Django REST Framework e combina dois estilos de view: `ModelViewSet` com `DefaultRouter` para o CRUD e `@api_view` para a rota de indicadores.
+
+<div align="center">
+
+<h3>Projeto Final de Back-end · Grupo 04</h3>
+
+<table>
+  <tr>
+    <td align="center" width="120"><strong>Alana</strong></td>
+    <td align="center" width="120"><strong>Myriam</strong></td>
+    <td align="center" width="120"><strong>Ian</strong></td>
+    <td align="center" width="120"><strong>Jonathan</strong></td>
+    <td align="center" width="120"><strong>Isabel</strong></td>
+  </tr>
+</table>
+
+</div>
 
 ---
 
