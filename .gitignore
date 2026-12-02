@@ -1,5 +1,41 @@
+# Ambientes virtuais
 venv/
+.venv/
+env/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+
+# Banco de dados local
 db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+
+# Credenciais e variáveis de ambiente
 .env
+.env.*
+!.env.example
+
+# Testes / cobertura
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Editores e sistema operacional
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Node (Newman / ferramentas de teste)
+node_modules/
+newman/
+
+# Arquivos temporários e logs
+*.log
+*.tmp
+staticfiles/
+media/

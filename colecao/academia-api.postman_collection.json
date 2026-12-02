@@ -1,0 +1,384 @@
+{
+  "info": {
+    "name": "API Academia - Alunos (Grupo 04)",
+    "description": "Sistema de Gerenciamento de Academia - API REST (Grupo 04).\n\nRode o servidor (python manage.py runserver) e execute a coleção inteira, na ordem (Run collection).\n\nSegurança dos dados: o primeiro POST cria um aluno fictício com um CPF válido gerado aleatoriamente e salva o id em aluno_id. Todas as alterações e a exclusão final usam somente esse id. Se o cadastro falhar, aluno_id vira 'nao-criado' e nenhuma requisição altera ou exclui registros existentes.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "aluno_id", "value": "nao-criado" },
+    { "key": "cpf_teste", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. CRUD",
+      "item": [
+        {
+          "name": "POST - Cadastrar aluno fictício (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Gera um CPF válido aleatório para não colidir com dados reais.",
+                  "function gerarCpf() {",
+                  "  let d;",
+                  "  do {",
+                  "    d = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                  "  } while (d.every(x => x === d[0]));",
+                  "  for (const t of [10, 11]) {",
+                  "    let soma = 0;",
+                  "    for (let i = 0; i < t - 1; i++) soma += d[i] * (t - i);",
+                  "    let dv = (soma * 10) % 11;",
+                  "    if (dv === 10) dv = 0;",
+                  "    d.push(dv);",
+                  "  }",
+                  "  return d.join('');",
+                  "}",
+                  "pm.collectionVariables.set('cpf_teste', gerarCpf());",
+                  "pm.collectionVariables.set('aluno_id', 'nao-criado');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const aluno = pm.response.json();",
+                  "  pm.collectionVariables.set('aluno_id', aluno.id);",
+                  "  pm.test('ID capturado e campos automáticos preenchidos', () => {",
+                  "    pm.expect(aluno.id).to.be.a('number');",
+                  "    pm.expect(aluno.data_matricula).to.be.a('string');",
+                  "    pm.expect(aluno.ativo).to.eql(true);",
+                  "    pm.expect(aluno.cpf).to.eql(pm.collectionVariables.get('cpf_teste'));",
+                  "  });",
+                  "} else {",
+                  "  pm.collectionVariables.set('aluno_id', 'nao-criado');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Aluno Teste Postman\",\n  \"cpf\": \"{{cpf_teste}}\",\n  \"data_nascimento\": \"2000-03-15\",\n  \"plano\": \"trimestral\",\n  \"valor_mensalidade\": \"105.50\"\n}"
+            },
+            "url": "{{base_url}}/api/alunos/"
+          }
+        },
+        {
+          "name": "GET - Listar alunos (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Resposta paginada (count, next, previous, results)', () => {",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r).to.have.all.keys('count', 'next', 'previous', 'results');",
+                  "  pm.expect(r.results.length).to.be.at.most(10);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/" }
+        },
+        {
+          "name": "GET - Detalhar aluno (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Retorna o aluno criado', () => {",
+                  "  pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('aluno_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/{{aluno_id}}/" }
+        },
+        {
+          "name": "PUT - Substituir aluno (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Todos os campos substituídos', () => {",
+                  "  const a = pm.response.json();",
+                  "  pm.expect(a.nome).to.eql('Aluno Teste Postman Editado');",
+                  "  pm.expect(a.plano).to.eql('anual');",
+                  "  pm.expect(a.valor_mensalidade).to.eql('89.90');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Aluno Teste Postman Editado\",\n  \"cpf\": \"{{cpf_teste}}\",\n  \"data_nascimento\": \"2000-03-15\",\n  \"plano\": \"anual\",\n  \"valor_mensalidade\": \"89.90\",\n  \"ativo\": true\n}"
+            },
+            "url": "{{base_url}}/api/alunos/{{aluno_id}}/"
+          }
+        },
+        {
+          "name": "PATCH - Alterar parcialmente (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Só a mensalidade mudou', () => {",
+                  "  const a = pm.response.json();",
+                  "  pm.expect(a.valor_mensalidade).to.eql('99.90');",
+                  "  pm.expect(a.plano).to.eql('anual');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"valor_mensalidade\": \"99.90\"\n}" },
+            "url": "{{base_url}}/api/alunos/{{aluno_id}}/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Filtros, busca, ordenação e paginação",
+      "item": [
+        {
+          "name": "GET - Filtro ?ativo=true (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Somente ativos', () => pm.response.json().results.forEach(a => pm.expect(a.ativo).to.eql(true)));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?ativo=true" }
+        },
+        {
+          "name": "GET - Filtro ?ativo=false (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Somente inativos', () => pm.response.json().results.forEach(a => pm.expect(a.ativo).to.eql(false)));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?ativo=false" }
+        },
+        {
+          "name": "GET - Filtro ?plano=anual (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Somente plano anual', () => pm.response.json().results.forEach(a => pm.expect(a.plano).to.eql('anual')));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?plano=anual" }
+        },
+        {
+          "name": "GET - Filtros combinados + busca + ordenação (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Encontra exatamente o aluno fictício', () => {",
+            "  const r = pm.response.json();",
+            "  pm.expect(r.count).to.eql(1);",
+            "  pm.expect(r.results[0].cpf).to.eql(pm.collectionVariables.get('cpf_teste'));",
+            "});"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?ativo=true&plano=anual&search={{cpf_teste}}&ordering=-valor_mensalidade" }
+        },
+        {
+          "name": "GET - Busca ?search= (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Resultados contêm o termo buscado', () => {",
+            "  const r = pm.response.json();",
+            "  pm.expect(r.count).to.be.at.least(1);",
+            "  r.results.forEach(a => pm.expect(a.nome.toLowerCase()).to.include('teste postman'));",
+            "});"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?search=Teste Postman" }
+        },
+        {
+          "name": "GET - Ordenação ?ordering=-valor_mensalidade (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Mensalidades em ordem decrescente', () => {",
+            "  const v = pm.response.json().results.map(a => parseFloat(a.valor_mensalidade));",
+            "  for (let i = 1; i < v.length; i++) pm.expect(v[i - 1]).to.be.at.least(v[i]);",
+            "});"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?ordering=-valor_mensalidade" }
+        },
+        {
+          "name": "GET - Paginação ?page=1 (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('No máximo 10 por página', () => pm.expect(pm.response.json().results.length).to.be.at.most(10));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?page=1" }
+        }
+      ]
+    },
+    {
+      "name": "3. Rota auxiliar e regra de negócio",
+      "item": [
+        {
+          "name": "GET - Resumo @api_view (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Campos do resumo', () => {",
+            "  const r = pm.response.json();",
+            "  pm.expect(r).to.have.all.keys('total_alunos', 'alunos_ativos', 'alunos_inativos', 'alunos_por_plano', 'receita_mensal_ativos');",
+            "  pm.expect(r.total_alunos).to.eql(r.alunos_ativos + r.alunos_inativos);",
+            "});"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/resumo/" }
+        },
+        {
+          "name": "POST - Desativar aluno (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Aluno ficou inativo', () => pm.expect(pm.response.json().ativo).to.eql(false));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/desativar/" }
+        },
+        {
+          "name": "POST - Desativar de novo: regra violada (409)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+            "pm.test('Mensagem clara', () => pm.expect(pm.response.json().detail).to.eql('Este aluno já está inativo e não pode ser desativado novamente.'));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/desativar/" }
+        },
+        {
+          "name": "POST - Ativar aluno (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('Aluno ficou ativo', () => pm.expect(pm.response.json().ativo).to.eql(true));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/ativar/" }
+        },
+        {
+          "name": "POST - Ativar de novo: regra violada (409)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+            "pm.test('Mensagem clara', () => pm.expect(pm.response.json().detail).to.eql('Este aluno já está ativo.'));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/{{aluno_id}}/ativar/" }
+        }
+      ]
+    },
+    {
+      "name": "4. Erros 400, 404 e 405",
+      "item": [
+        {
+          "name": "POST - Dados inválidos (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+            "pm.test('Mensagens em português', () => {",
+            "  const r = pm.response.json();",
+            "  pm.expect(r.cpf[0]).to.eql('CPF inválido. Verifique os dígitos informados.');",
+            "  pm.expect(r.data_nascimento[0]).to.eql('A data de nascimento não pode estar no futuro.');",
+            "  pm.expect(r.valor_mensalidade[0]).to.eql('O valor da mensalidade deve ser maior que zero.');",
+            "});"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nome\": \"Teste\",\n  \"cpf\": \"12345678900\",\n  \"data_nascimento\": \"2099-01-01\",\n  \"valor_mensalidade\": \"0\"\n}" },
+            "url": "{{base_url}}/api/alunos/"
+          }
+        },
+        {
+          "name": "POST - CPF duplicado (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+            "pm.test('Mensagem de CPF duplicado', () => pm.expect(pm.response.json().cpf[0]).to.eql('Já existe um aluno cadastrado com este CPF.'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nome\": \"Outro Aluno\",\n  \"cpf\": \"{{cpf_teste}}\",\n  \"data_nascimento\": \"1990-01-01\",\n  \"valor_mensalidade\": \"100.00\"\n}" },
+            "url": "{{base_url}}/api/alunos/"
+          }
+        },
+        {
+          "name": "GET - Filtro inválido ?ativo=talvez (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?ativo=talvez" }
+        },
+        {
+          "name": "GET - ID inexistente (404)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+            "pm.test('Mensagem em português', () => pm.expect(pm.response.json().detail).to.eql('Aluno não encontrado.'));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/999999999/" }
+        },
+        {
+          "name": "GET - Página inexistente (404)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/?page=9999" }
+        },
+        {
+          "name": "DELETE na listagem - verbo não permitido (405)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 405 Method Not Allowed', () => pm.response.to.have.status(405));"
+          ] } }],
+          "request": { "method": "DELETE", "url": "{{base_url}}/api/alunos/" }
+        },
+        {
+          "name": "POST no resumo - verbo não permitido (405)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 405 Method Not Allowed', () => pm.response.to.have.status(405));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{base_url}}/api/alunos/resumo/" }
+        }
+      ]
+    },
+    {
+      "name": "5. Limpeza (remove só o aluno fictício)",
+      "item": [
+        {
+          "name": "DELETE - Remover aluno fictício (204)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+          ] } }],
+          "request": { "method": "DELETE", "url": "{{base_url}}/api/alunos/{{aluno_id}}/" }
+        },
+        {
+          "name": "GET - Aluno removido não existe mais (404)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+            "pm.collectionVariables.set('aluno_id', 'nao-criado');"
+          ] } }],
+          "request": { "method": "GET", "url": "{{base_url}}/api/alunos/{{aluno_id}}/" }
+        }
+      ]
+    }
+  ]
+}

@@ -10,22 +10,38 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
+# Configurações sensíveis lidas de variáveis de ambiente (veja .env.example e o README).
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
+# DEBUG fica ligado por padrão para o desenvolvimento local;
+# defina DJANGO_DEBUG=False em produção.
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True').strip().lower() in ('1', 'true', 'sim', 'yes')
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-f(y8#a)2a!=uy%n+c)nhb5j5$7gi05b@t-c#vqdqn18%*g=o@#'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            'Defina a variável de ambiente DJANGO_SECRET_KEY quando DJANGO_DEBUG=False.'
+        )
+    # Chave pública e sem valor de segurança, usada somente no desenvolvimento local
+    # para que o projeto rode sem configuração extra.
+    SECRET_KEY = 'django-insecure-chave-somente-para-desenvolvimento-local'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -117,6 +133,15 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+
+
+# Django REST Framework
+# Paginação: GET /api/alunos/?page=2 (10 alunos por página).
+
+REST_FRAMEWORK = {
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 10,
+}
 
 
 # Email
