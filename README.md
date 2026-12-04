@@ -59,11 +59,13 @@ O projeto foi construído com Django e Django REST Framework e combina dois esti
 9. [Exemplos de requisição e resposta](#exemplos-de-requisição-e-resposta)
 10. [Validações](#validações)
 11. [Regras de negócio](#regras-de-negócio)
-12. [Erros HTTP](#erros-http)
-13. [Painel administrativo](#painel-administrativo)
-14. [Coleção Postman](#coleção-postman)
-15. [Testes automatizados](#testes-automatizados)
-16. [Segurança](#segurança)
+12. [Decisões de projeto](#decisões-de-projeto)
+13. [Erros HTTP](#erros-http)
+14. [Painel administrativo](#painel-administrativo)
+15. [Coleção Postman](#coleção-postman)
+16. [Testes automatizados](#testes-automatizados)
+17. [Limitações e próximos passos](#limitações-e-próximos-passos)
+18. [Segurança](#segurança)
 
 ---
 
@@ -164,6 +166,8 @@ Para outros ambientes, defina as variáveis descritas em [`.env.example`](.env.e
 | `DJANGO_SECRET_KEY`    | chave de desenvolvimento  | Chave secreta do Django; obrigatória com `DJANGO_DEBUG=False` |
 | `DJANGO_DEBUG`         | `True`                    | Use `False` fora do desenvolvimento                |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost`     | Hosts aceitos, separados por vírgula               |
+
+> **Atenção:** o projeto **não lê o arquivo `.env` automaticamente**. O `.env.example` serve apenas como modelo dos nomes e valores. Para as variáveis valerem, defina-as no ambiente do sistema (como nos exemplos abaixo) antes de iniciar o servidor.
 
 ```powershell
 # Windows (PowerShell) — vale para o terminal atual
@@ -486,6 +490,32 @@ A validação do CPF confere os dois dígitos verificadores e rejeita sequência
 { "detail": "Este aluno já está ativo." }
 ```
 
+O ciclo de vida da matrícula segue este fluxo:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ativo: cadastro (ativo=true)
+    Ativo --> Inativo: cancelar_matricula / desativar
+    Inativo --> Ativo: ativar
+    Ativo --> Ativo: ativar → 409
+    Inativo --> Inativo: cancelar_matricula / desativar → 409
+```
+
+> Cancelar a matrícula **não apaga** o aluno: apenas define `ativo=false`, e o histórico é mantido. Já o `DELETE /api/alunos/{id}/` **remove o registro** definitivamente.
+
+## Decisões de projeto
+
+| Decisão | Motivo |
+|---------|--------|
+| `valor_mensalidade` é opcional (`null=True`) | O campo não faz parte dos requisitos do enunciado. Alunos sem valor informado ficam fora do cálculo de `receita_mensal_ativos`. |
+| CPF validado em `validate_cpf`, e não pelo validador de unicidade padrão do DRF | Permite mensagens próprias em português e aceitar CPF com ou sem pontuação, armazenando só os dígitos. |
+| `transaction.atomic()` com tratamento de `IntegrityError` ao salvar | Se dois cadastros com o mesmo CPF chegarem ao mesmo tempo, a restrição `unique` do banco devolve `400` com mensagem clara, e não um `500`. |
+| `get_object` sobrescrito para devolver `"Aluno não encontrado."` | Padroniza a mensagem do `404` em português. |
+| Rota `alunos/resumo/` declarada antes do `DefaultRouter` | Evita que `resumo` seja interpretado como o `{id}` de `/alunos/{id}/`. |
+| Filtros implementados em `get_queryset`, com validação própria | Valores inválidos de `ativo` e `plano` retornam `400` em vez de serem ignorados em silêncio. |
+| Ação `desativar` mantida junto com `cancelar_matricula` | Compatibilidade: as duas têm o mesmo efeito, e `cancelar_matricula` é a ação exigida pelo enunciado. |
+| `ModelViewSet` para o CRUD e `@api_view` para o resumo | Demonstra os dois estilos de view do Django REST Framework no mesmo projeto. |
+
 ## Erros HTTP
 
 | Status | Situação                                                         | Exemplo                                  |
@@ -521,6 +551,12 @@ A validação do CPF confere os dois dígitos verificadores e rejeita sequência
 
 ```json
 { "detail": "A matrícula deste aluno já está cancelada (aluno inativo)." }
+```
+
+**409 Conflict** (ativar um aluno que já está ativo, `POST /api/alunos/{id}/ativar/`):
+
+```json
+{ "detail": "Este aluno já está ativo." }
 ```
 
 ## Painel administrativo
@@ -588,6 +624,25 @@ Os testes ficam em `alunos/tests.py` e rodam em um banco temporário, criado e d
 - a API navegável, o painel administrativo, o redirecionamento da raiz e as configurações do projeto.
 
 **Resultado da execução:** 102 testes executados, **102 aprovados, 0 falhas**.
+
+## Limitações e próximos passos
+
+**Limitações atuais**
+
+- A API **não exige autenticação**, pois os requisitos do projeto não a preveem. Apenas o painel administrativo exige login.
+- O banco é **SQLite**, adequado ao desenvolvimento. Para produção, o recomendado é migrar para PostgreSQL ou similar.
+- O `DELETE` é definitivo (não há exclusão lógica). Para preservar histórico, use `cancelar_matricula`.
+- `receita_mensal_ativos` é a soma simples de `valor_mensalidade` dos alunos ativos, sem cálculos de desconto por plano.
+- O projeto não possui configuração de CORS nem limite de requisições (rate limiting).
+
+**Possíveis evoluções**
+
+- [ ] Autenticação e permissões (token ou JWT).
+- [ ] Documentação interativa da API (OpenAPI/Swagger, por exemplo com `drf-spectacular`).
+- [ ] Novos recursos: pagamentos, frequência (check-in), instrutores e treinos.
+- [ ] Filtro de alunos por faixa de data de matrícula.
+- [ ] Migração para PostgreSQL e execução com Docker.
+- [ ] Integração contínua (GitHub Actions) para rodar os testes a cada push.
 
 ## Segurança
 
