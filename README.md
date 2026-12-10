@@ -91,6 +91,12 @@ Oferecer uma API REST que centralize o cadastro de alunos. A API:
 | Django REST Framework | 3.18.3  |
 | SQLite                | banco de desenvolvimento |
 
+## Banco de dados e conexão
+
+A conexão e a visualização das tabelas foram realizadas por meio do DBeaver, permitindo verificar a comunicação com o banco e a criação das tabelas utilizadas pelo Django.
+
+![Conexão com MySQL pelo DBeaver](docs/conexao_dbeaver.png)
+
 ## Estrutura de pastas
 
 ```
