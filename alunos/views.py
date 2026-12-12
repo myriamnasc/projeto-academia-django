@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, ProtectedError, Sum
 from django.http import Http404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view
@@ -7,8 +7,13 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 
-from .models import Aluno
-from .serializers import AlunoSerializer
+from .models import Aluno, Instrutor, Plano, Treino
+from .serializers import (
+    AlunoSerializer,
+    InstrutorSerializer,
+    PlanoSerializer,
+    TreinoSerializer,
+)
 
 VALORES_BOOLEANOS = {
     "true": True,
@@ -21,21 +26,141 @@ VALORES_BOOLEANOS = {
 }
 
 
-class AlunoViewSet(viewsets.ModelViewSet):
-    """CRUD completo de alunos (GET, POST, PUT, PATCH, DELETE)."""
+def filtro_booleano(queryset, params, campo):
+    """Aplica ?campo=true/false; valor inválido gera HTTP 400."""
+    valor = params.get(campo)
+    if valor is None:
+        return queryset
+    chave = valor.strip().lower()
+    if chave not in VALORES_BOOLEANOS:
+        raise ValidationError(
+            {campo: f"Valor inválido para o filtro '{campo}'. Use true ou false."}
+        )
+    return queryset.filter(**{campo: VALORES_BOOLEANOS[chave]})
 
-    serializer_class = AlunoSerializer
-    # ?search=texto busca em nome e CPF; ?ordering=campo (ou -campo) ordena a lista.
-    filter_backends = [SearchFilter, OrderingFilter]
-    search_fields = ["nome", "cpf"]
-    ordering_fields = ["nome", "data_nascimento", "valor_mensalidade", "data_matricula"]
-    ordering = ["nome"]
+
+def filtro_fk(queryset, params, campo, model, nome_entidade):
+    """Aplica ?campo=<id>; id não numérico ou inexistente gera HTTP 400."""
+    valor = params.get(campo)
+    if valor is None:
+        return queryset
+    valor = valor.strip()
+    if not valor.isdigit():
+        raise ValidationError(
+            {campo: f"Id de {nome_entidade} inválido. Informe um número inteiro."}
+        )
+    if not model.objects.filter(pk=valor).exists():
+        raise ValidationError({campo: f"{nome_entidade.capitalize()} com id {valor} não encontrado."})
+    return queryset.filter(**{f"{campo}_id": int(valor)})
+
+
+class BaseViewSet(viewsets.ModelViewSet):
+    """
+    Comportamento comum:
+    - 404 com mensagem em português quando o id da URL não existe;
+    - 409 (Conflict) ao excluir um registro protegido por on_delete=PROTECT.
+    """
+
+    nome_entidade = "registro"
+    mensagem_protegido = "Este registro possui vínculos e não pode ser excluído."
 
     def get_object(self):
         try:
             return super().get_object()
         except Http404:
-            raise NotFound("Aluno não encontrado.")
+            raise NotFound(f"{self.nome_entidade.capitalize()} não encontrado.")
+
+    def destroy(self, request, *args, **kwargs):
+        instancia = self.get_object()
+        try:
+            instancia.delete()
+        except ProtectedError as erro:
+            return Response(
+                {
+                    "detail": self.mensagem_protegido,
+                    "vinculos": len(erro.protected_objects),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Plano
+# ---------------------------------------------------------------------------
+class PlanoViewSet(BaseViewSet):
+    """CRUD de planos. DELETE retorna 409 se houver alunos no plano."""
+
+    serializer_class = PlanoSerializer
+    nome_entidade = "plano"
+    mensagem_protegido = (
+        "Este plano possui alunos vinculados e não pode ser excluído. "
+        "Transfira os alunos para outro plano ou desative o plano."
+    )
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["nome"]
+    ordering_fields = ["nome", "duracao_meses", "valor_mensal"]
+    ordering = ["nome"]
+
+    def get_queryset(self):
+        return filtro_booleano(Plano.objects.all(), self.request.query_params, "ativo")
+
+
+# ---------------------------------------------------------------------------
+# Instrutor
+# ---------------------------------------------------------------------------
+class InstrutorViewSet(BaseViewSet):
+    """CRUD de instrutores. DELETE retorna 409 se houver treinos do instrutor."""
+
+    serializer_class = InstrutorSerializer
+    nome_entidade = "instrutor"
+    mensagem_protegido = (
+        "Este instrutor possui treinos vinculados e não pode ser excluído. "
+        "Transfira os treinos para outro instrutor ou desative o instrutor."
+    )
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["nome", "cref", "especialidade"]
+    ordering_fields = ["nome", "especialidade"]
+    ordering = ["nome"]
+
+    def get_queryset(self):
+        return filtro_booleano(Instrutor.objects.all(), self.request.query_params, "ativo")
+
+
+# ---------------------------------------------------------------------------
+# Treino
+# ---------------------------------------------------------------------------
+class TreinoViewSet(BaseViewSet):
+    """CRUD de treinos. Filtros: ?aluno=<id> e ?instrutor=<id>."""
+
+    serializer_class = TreinoSerializer
+    nome_entidade = "treino"
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["nome", "objetivo"]
+    ordering_fields = ["nome", "criado_em"]
+    ordering = ["-criado_em"]
+
+    def get_queryset(self):
+        queryset = Treino.objects.select_related("aluno", "instrutor")
+        params = self.request.query_params
+        queryset = filtro_fk(queryset, params, "aluno", Aluno, "aluno")
+        queryset = filtro_fk(queryset, params, "instrutor", Instrutor, "instrutor")
+        return queryset
+
+
+# ---------------------------------------------------------------------------
+# Aluno
+# ---------------------------------------------------------------------------
+class AlunoViewSet(BaseViewSet):
+    """CRUD completo de alunos (GET, POST, PUT, PATCH, DELETE)."""
+
+    serializer_class = AlunoSerializer
+    nome_entidade = "aluno"
+    # ?search=texto busca em nome e CPF; ?ordering=campo (ou -campo) ordena a lista.
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ["nome", "cpf"]
+    ordering_fields = ["nome", "data_nascimento", "valor_mensalidade", "data_matricula"]
+    ordering = ["nome"]
 
     def _salvar(self, serializer):
         # Protege contra cadastros simultâneos com o mesmo CPF (restrição unique do banco).
@@ -52,26 +177,12 @@ class AlunoViewSet(viewsets.ModelViewSet):
         self._salvar(serializer)
 
     def get_queryset(self):
-        queryset = Aluno.objects.all()
+        queryset = Aluno.objects.select_related("plano")
         params = self.request.query_params
 
-        ativo = params.get("ativo")
-        if ativo is not None:
-            chave = ativo.strip().lower()
-            if chave not in VALORES_BOOLEANOS:
-                raise ValidationError(
-                    {"ativo": "Valor inválido para o filtro 'ativo'. Use true ou false."}
-                )
-            queryset = queryset.filter(ativo=VALORES_BOOLEANOS[chave])
-
-        plano = params.get("plano")
-        if plano is not None:
-            plano = plano.strip().lower()
-            if plano not in Aluno.Plano.values:
-                raise ValidationError(
-                    {"plano": "Plano inválido. Opções: mensal, trimestral ou anual."}
-                )
-            queryset = queryset.filter(plano=plano)
+        queryset = filtro_booleano(queryset, params, "ativo")
+        # GET /api/alunos/?plano=1 -> alunos do plano de id 1.
+        queryset = filtro_fk(queryset, params, "plano", Plano, "plano")
 
         nome = params.get("nome")
         if nome:
@@ -124,7 +235,9 @@ def resumo_alunos(request):
     contagem = dict(
         Aluno.objects.values_list("plano").annotate(qtd=Count("id")).order_by()
     )
-    por_plano = {plano: contagem.get(plano, 0) for plano in Aluno.Plano.values}
+    por_plano = {
+        plano.nome: contagem.get(plano.pk, 0) for plano in Plano.objects.order_by("nome")
+    }
 
     receita = Aluno.objects.filter(ativo=True).aggregate(total=Sum("valor_mensalidade"))
     receita_ativos = receita["total"] or 0
