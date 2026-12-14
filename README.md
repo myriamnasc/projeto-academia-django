@@ -101,7 +101,7 @@ Oferecer uma API REST que centralize o gerenciamento dos principais registros da
 
 O projeto utiliza MySQL 8.0. O serviço é iniciado pelo Docker Compose e pode ser visualizado por um cliente como o DBeaver. A imagem abaixo é a evidência atualmente disponibilizada no repositório. **Atenção:** ela mostra a estrutura antiga da tabela `alunos_aluno`, na qual `plano` aparece como `varchar(10)`, e não comprova a estrutura atual com as tabelas `alunos_plano`, `alunos_instrutor` e `alunos_treino`. Após executar as migrações atuais, a equipe deve atualizar essa evidência e capturar o diagrama ER no DBeaver:
 
-![Conexão com MySQL pelo DBeaver](docs/conexao_dbeaver.png)
+![Conexão com MySQL pelo DBeaver](docs/conexao_dbeaver2.jpeg)
 
 Para os comandos de inicialização, acesso ao cliente MySQL e configuração do DBeaver, consulte [Instalação e execução](#instalação-e-execução).
 
