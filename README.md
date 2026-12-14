@@ -48,25 +48,25 @@ O projeto utiliza Django e Django REST Framework. Os CRUDs são implementados co
 
 ## Sumário
 
-1. [Descrição do problema](#descrição-do-problema)
-2. [Objetivo do sistema](#objetivo-do-sistema)
-3. [Tecnologias](#tecnologias)
-4. [Banco de dados e conexão](#banco-de-dados-e-conexão)
-5. [Estrutura de pastas](#estrutura-de-pastas)
-6. [Instalação e execução](#instalação-e-execução)
-7. [Modelo de dados e diagrama ER](#modelo-de-dados)
-8. [Endpoints](#endpoints)
-9. [Filtros, busca, ordenação e paginação](#filtros-busca-ordenação-e-paginação)
-10. [Exemplos de requisição e resposta](#exemplos-de-requisição-e-resposta)
-11. [Validações](#validações)
-12. [Regras de negócio](#regras-de-negócio)
-13. [Decisões de projeto](#decisões-de-projeto)
-14. [Erros HTTP](#erros-http)
-15. [Painel administrativo](#painel-administrativo)
-16. [Coleção Postman](#coleção-postman)
-17. [Testes automatizados](#testes-automatizados)
-18. [Limitações e próximos passos](#limitações-e-próximos-passos)
-19. [Segurança](#segurança)
+1. [Descrição do problema](#descrição-do-problema);
+2. [Objetivo do sistema](#objetivo-do-sistema);
+3. [Tecnologias](#tecnologias);
+4. [Banco de dados e conexão](#banco-de-dados-e-conexão);
+5. [Estrutura de pastas](#estrutura-de-pastas);
+6. [Instalação e execução](#instalação-e-execução);
+7. [Modelo de dados e diagrama ER](#modelo-de-dados);
+8. [Endpoints](#endpoints);
+9. [Filtros, busca, ordenação e paginação](#filtros-busca-ordenação-e-paginação);
+10. [Exemplos de requisição e resposta](#exemplos-de-requisição-e-resposta);
+11. [Validações](#validações);
+12. [Regras de negócio](#regras-de-negócio);
+13. [Decisões de projeto](#decisões-de-projeto);
+14. [Erros HTTP](#erros-http);
+15. [Painel administrativo](#painel-administrativo);
+16. [Coleção Postman](#coleção-postman);
+17. [Testes automatizados](#testes-automatizados);
+18. [Limitações e próximos passos](#limitações-e-próximos-passos);
+19. [Segurança](#segurança).
 
 ---
 
